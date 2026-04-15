@@ -1,0 +1,101 @@
+
+module register (
+	input clk,
+	input rst_n,
+
+	input wr_en,
+	input rd_en,
+//	input cnt_en,
+	input [11:0] paddr,
+	input [31:0] pwdata,
+	output wire [31:0] prdata,
+	output wire pslverr,
+	
+	input [63:0] cnt_val,
+	output reg [31:0] tdr0,
+	output reg [31:0] tdr1,
+	output tdr0_wr,
+	output tdr1_wr,
+
+	input [3:0] pstrb,
+	output reg timer_en,
+	output reg div_en,
+	output reg [3:0] div_val,
+	output reg halt_req,
+	input halt_ack,
+
+	output  tim_int
+);
+
+wire timer_en_pre;
+wire tcr_sel;
+wire div_en_pre;
+wire [3:0] div_val_pre;
+reg [31:0] prdata_pre;
+wire [31:0] tcr;
+wire pslverr_tcr;
+wire div_val_pre0;
+wire timer_err1;
+wire timer_err2;
+wire timer_err3;
+
+
+assign tcr_sel = (paddr[11:0] == 12'h0) & wr_en;
+assign timer_en_pre = (tcr_sel & pstrb[0]) & ~pslverr_tcr ? pwdata[0] : timer_en;
+assign div_en_pre = (tcr_sel & ~timer_en & pstrb[0]) & ~pslverr_tcr ? pwdata[1] : div_en;
+assign div_val_pre0 = tcr_sel & ~timer_en & pstrb[1] & (pwdata[11:8] < 4'b1001) & ~pslverr_tcr;
+assign div_val_pre = div_val_pre0 ? pwdata[11:8] : div_val;
+
+assign timer_err1 =  timer_en & tcr_sel & pstrb[0] & (pwdata[1] != div_en);
+assign timer_err2 = (timer_en & tcr_sel & pstrb[1] & (pwdata[11:8] != div_val));
+assign timer_err3 =  (pwdata[11:8] > 4'd8) & (tcr_sel & pstrb[1]);
+assign pslverr_tcr =  (timer_err1 | timer_err2 | timer_err3); 
+
+assign tcr = {20'b0, div_val, 6'b0, div_en, timer_en}; 
+
+always @(posedge clk or negedge rst_n) begin
+	if (!rst_n) begin
+		timer_en <= 1'b0;
+		div_en <= 1'b0;
+		div_val <= 4'b0001;
+	end else  begin
+		timer_en <= timer_en_pre;
+		div_en <= div_en_pre;
+		div_val <= div_val_pre;
+	end
+end
+
+
+wire tdr0_sel;
+wire [31:0] tdr0_pre;
+
+wire tdr1_sel;
+wire [31:0] tdr1_pre;
+
+assign tdr0_sel = (paddr[11:0] == 12'h4) & wr_en;
+assign tdr0_pre[7:0] = (tdr0_sel & pstrb[0]) ? pwdata[7:0] : tdr0[7:0];
+assign tdr0_pre[15:8] = (tdr0_sel & pstrb[1]) ? pwdata[15:8] : tdr0[15:8];
+assign tdr0_pre[23:16] = (tdr0_sel & pstrb[2]) ? pwdata[23:16] : tdr0[23:16];
+assign tdr0_pre[31:24] = (tdr0_sel & pstrb[3]) ? pwdata[31:24] : tdr0[31:24];
+
+assign tdr1_sel = (paddr[11:0] == 12'h8) & wr_en;
+assign tdr1_pre[7:0] = (tdr1_sel & pstrb[0]) ? pwdata[7:0] : tdr1[7:0];
+assign tdr1_pre[15:8] = (tdr1_sel & pstrb[1]) ? pwdata[15:8] : tdr1[15:8];
+assign tdr1_pre[23:16] = (tdr1_sel & pstrb[2]) ? pwdata[23:16] : tdr1[23:16];
+assign tdr1_pre[31:24] = (tdr1_sel & pstrb[3]) ? pwdata[31:24] : tdr1[31:24];
+
+assign tdr0_wr = tdr0_sel;
+assign tdr1_wr = tdr1_sel;
+
+reg timer_en_d;
+wire timer_en_HtoL = timer_en_d & ~timer_en;
+wire timer_en_LtoH =~timer_en_d & timer_en;
+
+always @(posedge clk or negedge rst_n) begin
+	if (!rst_n)
+		timer_en_d <= 1'b0;
+	else timer_en_d <= timer_en;
+end
+
+always @(posedge clk or negedge rst_n) begin
+	if (!rst_n) begin

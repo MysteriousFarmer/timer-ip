@@ -1,0 +1,109 @@
+module counter (
+	input clk,
+	input rst_n,
+	input timer_en,
+	input cnt_en,
+	input [31:0] tdr0,
+	input [31:0] tdr1,
+	input tdr0_wr,
+	input tdr1_wr,
+	output reg [63:0] cnt_val
+);
+
+reg timer_en_d;
+wire timer_en_LtoH;
+assign timer_en_LtoH = ~timer_en_d & timer_en;
+
+
+
+always @(posedge clk or negedge rst_n) begin
+	if (!rst_n) begin
+		cnt_val <= 64'd0;
+		timer_en_d <= 1'b0;
+	end else begin 
+		timer_en_d <= timer_en;
+		if (!timer_en) 
+			cnt_val <= 64'd0;
+		else if (timer_en_LtoH | tdr0_wr | tdr1_wr) begin
+			cnt_val <= {tdr1, tdr0};
+		end else if (timer_en & cnt_en) begin
+			cnt_val <= cnt_val + 1'b1;
+		end
+	end
+end
+endmodule
+/*
+always @(posedge clk or negedge rst_n) begin
+	if (!rst_n) begin
+		cnt_val <= 64'd0;
+		timer_en_d <= 1'b0;	
+	end else begin
+	timer_en_d <= timer_en;
+		if (timer_en_LtoH) begin
+		 	 cnt_val <= {tdr1, tdr0};//64'd0;
+		 end
+		 //else if (!cnt_upd_alert) begin
+		//	 if (cnt_en & timer_en) begin
+		//	cnt_val <= cnt_val + 1'b1;
+	//	end
+		 else if (cnt_en & timer_en) begin
+			 cnt_val <= cnt_val + 1'b1;
+		 end
+		 //else if (cnt_en & timer_en) begin
+		//	cnt_val <= cnt_val + 1'b1;
+	end
+end
+endmodule
+
+module register (
+	input clk,
+	input rst_n,
+
+	input wr_en,
+	input rd_en,
+//	input cnt_en,
+	input [11:0] paddr,
+	input [31:0] pwdata,
+	output wire [31:0] prdata,
+	output wire pslverr,
+	
+	input [63:0] cnt_val,
+	output reg [31:0] tdr0,
+	output reg [31:0] tdr1,
+	output tdr0_wr,
+	output tdr1_wr,
+
+	input [3:0] pstrb,
+	output reg timer_en,
+	output reg div_en,
+	output reg [3:0] div_val,
+	output reg halt_req,
+	input halt_ack,
+
+	output  tim_int
+);
+
+wire timer_en_pre;
+wire tcr_sel;
+wire div_en_pre;
+wire [3:0] div_val_pre;
+reg [31:0] prdata_pre;
+wire [31:0] tcr;
+wire pslverr_tcr;
+wire div_val_pre0;
+wire timer_err1;
+wire timer_err2;
+wire timer_err3;
+
+
+assign tcr_sel = (paddr[11:0] == 12'h0) & wr_en;
+assign timer_en_pre = (tcr_sel & pstrb[0]) & ~pslverr_tcr ? pwdata[0] : timer_en;
+assign div_en_pre = (tcr_sel & ~timer_en & pstrb[0]) & ~pslverr_tcr ? pwdata[1] : div_en;
+assign div_val_pre0 = tcr_sel & ~timer_en & pstrb[1] & (pwdata[11:8] < 4'b1001) & ~pslverr_tcr;
+assign div_val_pre = div_val_pre0 ? pwdata[11:8] : div_val;
+
+assign timer_err1 =  timer_en & tcr_sel & pstrb[0] & (pwdata[1] != div_en);
+assign timer_err2 = (timer_en & tcr_sel & pstrb[1] & (pwdata[11:8] != div_val));
+assign timer_err3 =  (pwdata[11:8] > 4'd8) & (tcr_sel & pstrb[1]);
+/*
+*/
